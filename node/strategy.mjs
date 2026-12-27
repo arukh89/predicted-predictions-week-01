@@ -22,7 +22,9 @@ export const PARAMS = {
   longDatedDays: 12,
   lockPrice: 0.9995,    // hold to resolution: prediction fee ~33bps/fill (verified 27 Dec) eats a 0.997 lock
   stopDrop: 0.07,       // exit if mid falls this far below entry (thesis breaking)
-  rebalanceBand: 0.008, // only trade when target drift exceeds 0.8% of equity
+  rebalanceBand: 0.02,  // 2% of equity: 0.8% churned (Google buy 0.9507 -> trim 0.9159 same morning)
+  grossCap: 0.94,       // hard cap: trim back to gross target above this
+  maxSlippage: 0.003,   // limit orders only, this far through the touch
   minOrderUsd: 250,
 };
 
@@ -139,6 +141,24 @@ export function decideOrders({ equity, positions, prices, weights, sold = new Se
       if (sellQty * px.mid >= params.minOrderUsd) {
         orders.push({ symbol, side: 'sell', qty: sellQty, reason: 'trim' });
       }
+    }
+  }
+  // Hard gross cap: held names outside the target set never trimmed before,
+  // so gross drifted to 0.99. Trim largest overweight back to target gross.
+  const mv = [...positions].reduce((sum, [sym, p]) => sum + p.qty * (prices.get(sym)?.mid ?? 0), 0);
+  let excess = mv - equity * params.gross;
+  if (mv > equity * params.grossCap && excess > 0) {
+    const over = [...positions]
+      .filter(([sym, p]) => p.qty > 0 && prices.get(sym) && !orders.some((o) => o.symbol === sym))
+      .map(([sym, p]) => ({ sym, p, overUsd: p.qty * prices.get(sym).mid - equity * (weights.get(sym) ?? 0) }))
+      .filter((x) => x.overUsd > 0)
+      .sort((a, b) => b.overUsd - a.overUsd);
+    for (const x of over) {
+      if (excess < params.minOrderUsd) break;
+      const sellUsd = Math.min(excess, x.overUsd, x.p.qty * prices.get(x.sym).mid);
+      if (sellUsd < params.minOrderUsd) continue;
+      orders.push({ symbol: x.sym, side: 'sell', qty: sellUsd / prices.get(x.sym).mid, reason: 'gross-cap' });
+      excess -= sellUsd;
     }
   }
   return orders;

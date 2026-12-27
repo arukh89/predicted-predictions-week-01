@@ -117,17 +117,25 @@ async function cycle() {
   console.log(`[${new Date().toISOString()}] equity=${equity.toFixed(2)} positions=${positions.size} gross=${gross.toFixed(3)} candidates=${candidates.length} targets=${weights.size}`);
 
   const orders = decideOrders({ equity, positions, prices, weights, sold: new Set(state.sold ?? []) });
+  state.pending = Object.fromEntries(Object.entries(state.pending ?? {}).filter(([, t]) => Date.now() - t < 3600e3));
   for (const o of orders) {
+    if (state.pending[o.symbol]) { console.log(`skip pending ${o.symbol}`); continue; }
+    const px = prices.get(o.symbol);
+    if (!px) continue;
     state.seq += 1;
     const clientOrderId = `mf1.${COMMIT8}.${state.seq}`;
-    const body = o.side === 'buy'
-      ? { client_order_id: clientOrderId, symbol: o.symbol, asset_class: 'prediction', side: 'buy', type: 'market', notional: o.notionalUsd.toFixed(2), time_in_force: 'gtc' }
-      : { client_order_id: clientOrderId, symbol: o.symbol, asset_class: 'prediction', side: 'sell', type: 'market', qty: String(Math.floor(o.qty * 100) / 100), time_in_force: 'gtc' };
+    // Limit orders capped 0.003 through the touch: market depth-walk fills
+    // paid up to 0.017 over ask. Qty derived from notional at the limit.
+    const limit = o.side === 'buy'
+      ? Math.min(0.999, Math.ceil((px.ask + PARAMS.maxSlippage) * 1000) / 1000)
+      : Math.max(0.001, Math.floor((px.bid - PARAMS.maxSlippage) * 1000) / 1000);
+    const qty = o.side === 'buy' ? o.notionalUsd / limit : o.qty;
+    const body = { client_order_id: clientOrderId, symbol: o.symbol, asset_class: 'prediction', side: o.side, type: 'limit', qty: String(Math.floor(qty * 100) / 100), limit_price: limit.toFixed(3), time_in_force: 'gtc' };
     if (DRY) { console.log(`DRY ${o.side} ${o.symbol} ${JSON.stringify(body)} (${o.reason})`); continue; }
     try {
       const accepted = await api('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
-      const px = prices.get(o.symbol);
-      if (o.side === 'buy' && px) state.entries[o.symbol] = px.ask;
+      state.pending[o.symbol] = Date.now();
+      if (o.side === 'buy') state.entries[o.symbol] = limit;
       if (o.side === 'sell') { delete state.entries[o.symbol]; state.sold = [...new Set([...(state.sold ?? []), o.symbol])]; }
       console.log(`[${new Date().toISOString()}] ${o.side} ${o.symbol} ${o.reason} id=${clientOrderId} status=${accepted.order?.status ?? 'accepted'}`);
     } catch (err) {

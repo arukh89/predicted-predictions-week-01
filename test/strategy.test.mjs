@@ -92,3 +92,20 @@ test('anti-rebuy: sold name is not bought back, 0.998 bid does not lock', () => 
   });
   assert.equal(orders.length, 0);
 });
+
+test('hard gross cap trims overweight non-target names', () => {
+  const prices = new Map([
+    ['A_NO.POLYMARKET', { bid: 0.949, ask: 0.951, mid: 0.95 }],
+    ['B_NO.POLYMARKET', { bid: 0.949, ask: 0.951, mid: 0.95 }],
+  ]);
+  const orders = decideOrders({
+    equity: 100000, prices,
+    positions: new Map([
+      ['A_NO.POLYMARKET', { qty: 60000, avgPrice: 0.94 }],
+      ['B_NO.POLYMARKET', { qty: 45000, avgPrice: 0.94 }],
+    ]),
+    weights: new Map([['A_NO.POLYMARKET', 0.05]]),
+  });
+  const cap = orders.filter((o) => o.reason === 'gross-cap');
+  assert.ok(cap.length >= 1 && cap[0].symbol === 'B_NO.POLYMARKET');
+});
