@@ -111,6 +111,7 @@ async function cycle() {
     cursor = page.has_more ? page.next_cursor : '';
   } while (cursor);
 
+  const increments = new Map(instruments.map((i) => [i.symbol, Number(i.price_increment) || 0.001]));
   const priced = await fetchPrices(new Set(instruments.map((i) => i.symbol)));
   const candidates = selectCandidates([...priced.values()]);
   const weights = targetWeights(candidates);
@@ -149,11 +150,15 @@ async function cycle() {
     const clientOrderId = `mf1.${COMMIT8}.${state.seq}`;
     // Limit orders capped 0.003 through the touch: market depth-walk fills
     // paid up to 0.017 over ask. Qty derived from notional at the limit.
-    const limit = o.side === 'buy'
-      ? Math.min(0.999, Math.ceil((px.ask + PARAMS.maxSlippage) * 1000) / 1000)
-      : Math.max(0.001, Math.floor((px.bid - PARAMS.maxSlippage) * 1000) / 1000);
+    // Round to the instrument's price increment (0.001 or 0.01): a
+    // 3-decimal limit on a 0.01-increment name is rejected by the venue.
+    const inc = increments.get(o.symbol) ?? 0.001;
+    const decimals = Math.max(0, Math.round(-Math.log10(inc)));
+    const rawLimit = o.side === 'buy' ? px.ask + PARAMS.maxSlippage : px.bid - PARAMS.maxSlippage;
+    const limit = Math.min(1 - inc, Math.max(inc,
+      (o.side === 'buy' ? Math.ceil(rawLimit / inc - 1e-9) : Math.floor(rawLimit / inc + 1e-9)) * inc));
     const qty = o.side === 'buy' ? o.notionalUsd / limit : o.qty;
-    const body = { client_order_id: clientOrderId, symbol: o.symbol, asset_class: 'prediction', side: o.side, type: 'limit', qty: String(Math.floor(qty * 100) / 100), limit_price: limit.toFixed(3), time_in_force: 'gtc' };
+    const body = { client_order_id: clientOrderId, symbol: o.symbol, asset_class: 'prediction', side: o.side, type: 'limit', qty: String(Math.floor(qty * 100) / 100), limit_price: limit.toFixed(decimals), time_in_force: 'gtc' };
     if (DRY) { console.log(`DRY ${o.side} ${o.symbol} ${JSON.stringify(body)} (${o.reason})`); continue; }
     try {
       const accepted = await api('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
