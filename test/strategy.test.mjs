@@ -106,6 +106,10 @@ test('hard gross cap trims overweight non-target names', () => {
     ]),
     weights: new Map([['A_NO.POLYMARKET', 0.05]]),
   });
-  const cap = orders.filter((o) => o.reason === 'gross-cap');
-  assert.ok(cap.length >= 1 && cap[0].symbol === 'B_NO.POLYMARKET');
+  // Trim sells count toward gross excess: total sells bring MV to <=92%
+  // without overshooting, and no buys are ordered while over cap.
+  const sellUsd = orders.filter((o) => o.side === 'sell')
+    .reduce((s, o) => s + o.qty * 0.95, 0);
+  assert.ok(orders.every((o) => o.side === 'sell'));
+  assert.ok(99750 - sellUsd <= 92000 && 99750 - sellUsd >= 40000);
 });

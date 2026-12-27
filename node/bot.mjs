@@ -98,7 +98,9 @@ async function cycle() {
     .filter((p) => Number(p.qty) > 0)
     .map((p) => [String(p.symbol), {
       qty: Number(p.qty), qtyText: String(p.qty),
-      avgPrice: Number(p.avg_price ?? p.average_price ?? state.entries[p.symbol] ?? 0),
+      avgPrice: Number(p.avg_cost ?? p.avg_price ?? p.average_price ?? state.entries[p.symbol] ?? 0),
+      marketValue: Number(p.market_value) || 0,
+      markPrice: Number(p.mark_price) || 0,
     }]));
 
   const instruments = [];
@@ -113,10 +115,31 @@ async function cycle() {
   const candidates = selectCandidates([...priced.values()]);
   const weights = targetWeights(candidates);
   const prices = new Map([...priced].map(([s, r]) => [s, { bid: r.bestBid, ask: r.bestAsk, mid: r.mid }]));
-  const gross = [...positions].reduce((sum, [s, p]) => sum + p.qty * (prices.get(s)?.mid ?? 0), 0) / equity;
-  console.log(`[${new Date().toISOString()}] equity=${equity.toFixed(2)} positions=${positions.size} gross=${gross.toFixed(3)} candidates=${candidates.length} targets=${weights.size}`);
+  // Venue truth: held names can leave the open-instrument list (v3 bug:
+  // gross read 0.783 while true gross was 102%). Synthesize their price
+  // from the venue mark so gross/trim see them, and fail closed on buys
+  // while any held name has no Gamma price.
+  const unpricedHeld = [...positions].filter(([s]) => !prices.has(s));
+  for (const [s, p] of unpricedHeld) {
+    const mark = p.markPrice || (p.qty ? p.marketValue / p.qty : 0);
+    if (mark > 0) prices.set(s, { bid: mark, ask: mark, mid: mark });
+  }
+  // Pin unpriced held at current weight: trim priced names for gross,
+  // never fire limit sells into a name the venue no longer lists open.
+  for (const [s, p] of unpricedHeld) if (!weights.has(s)) weights.set(s, p.marketValue / equity);
+  const venueMv = [...positions.values()].reduce((sum, p) => sum + p.marketValue, 0);
+  const gross = venueMv / equity;
+  console.log(`[${new Date().toISOString()}] equity=${equity.toFixed(2)} positions=${positions.size} gross=${gross.toFixed(3)} candidates=${candidates.length} targets=${weights.size} unpricedHeld=${unpricedHeld.length}`);
 
-  const orders = decideOrders({ equity, positions, prices, weights, sold: new Set(state.sold ?? []) });
+  let orders = decideOrders({ equity, positions, prices, weights, sold: new Set(state.sold ?? []) });
+  if (unpricedHeld.length) orders = orders.filter((o) => o.side !== 'buy');
+  // Hard projected-gross cap on buys, from venue market value.
+  let projected = venueMv;
+  orders = orders.filter((o) => {
+    if (o.side === 'sell') { projected -= o.qty * (prices.get(o.symbol)?.mid ?? 0); return true; }
+    if (projected + o.notionalUsd > equity * PARAMS.gross) return false;
+    projected += o.notionalUsd; return true;
+  });
   state.pending = Object.fromEntries(Object.entries(state.pending ?? {}).filter(([, t]) => Date.now() - t < 3600e3));
   for (const o of orders) {
     if (state.pending[o.symbol]) { console.log(`skip pending ${o.symbol}`); continue; }

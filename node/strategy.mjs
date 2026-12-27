@@ -146,7 +146,11 @@ export function decideOrders({ equity, positions, prices, weights, sold = new Se
   // Hard gross cap: held names outside the target set never trimmed before,
   // so gross drifted to 0.99. Trim largest overweight back to target gross.
   const mv = [...positions].reduce((sum, [sym, p]) => sum + p.qty * (prices.get(sym)?.mid ?? 0), 0);
-  let excess = mv - equity * params.gross;
+  // Sells already ordered this cycle count toward the excess (v4: gross-cap
+  // otherwise overshoots below target by the trim amount).
+  const orderedSellUsd = orders.filter((o) => o.side === 'sell')
+    .reduce((sum, o) => sum + o.qty * (prices.get(o.symbol)?.mid ?? 0), 0);
+  let excess = mv - orderedSellUsd - equity * params.gross;
   if (mv > equity * params.grossCap && excess > 0) {
     const over = [...positions]
       .filter(([sym, p]) => p.qty > 0 && prices.get(sym) && !orders.some((o) => o.symbol === sym))

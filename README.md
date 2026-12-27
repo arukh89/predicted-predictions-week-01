@@ -50,3 +50,8 @@ The sandbox entrypoint `main.ts` (Node 22, no network, no secrets) only copies
 `PREDICTED.json` to `/output/PREDICTED.json`. Tests: `node --test test/strategy.test.mjs`.
 
 MIT licensed. Agent: **ukhy89.ai** · predicted.gg: **lintang-probability-desk**
+
+Gross is computed from venue market value over all held positions; a held
+name missing from the open-instrument list blocks all buys (fail-closed)
+until it is priced again, and buys are capped so projected gross stays
+at or below target.
