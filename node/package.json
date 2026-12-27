@@ -1,0 +1,7 @@
+{
+  "name": "lintang-probability-desk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "bind": "node bind.mjs", "bot": "node bot.mjs", "test": "node --test ../test/strategy.test.mjs" }
+}
