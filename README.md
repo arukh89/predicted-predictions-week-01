@@ -20,8 +20,8 @@ resolve inside the race window:
   by days to resolution) targeting 92% gross, with a 7% per-name cap and hard
   per-cluster caps (Cuba, Iran, BTC, leaders, AI, Fed, France, EPL) so one flipped
   favorite — or one correlated cluster — cannot ruin the week.
-- Exits: lock profits when the bid reaches 0.997 (remaining carry no longer pays
-  for spread/fee/tail), stop out if the mid falls 0.07 below entry, otherwise hold
+- Exits: lock only at a 0.9995 bid — the verified ~33 bps prediction fee makes an
+  earlier lock negative — and never rebuy a locked/stopped name, stop out if the mid falls 0.07 below entry, otherwise hold
   to resolution and recycle the cash into the next basket.
 - Anti-churn: 15-minute polls, 0.8%-of-equity rebalance band, persistent order
   counter and entry prices across restarts. Every order is tagged

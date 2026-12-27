@@ -20,7 +20,7 @@ export const PARAMS = {
   minLiquidity: 40000,
   longDatedMinAsk: 0.985, // contracts ending >12d out only if near-certain
   longDatedDays: 12,
-  lockPrice: 0.997,     // sell into strength: remaining carry < spread+fee risk
+  lockPrice: 0.9995,    // hold to resolution: prediction fee ~33bps/fill (verified 27 Dec) eats a 0.997 lock
   stopDrop: 0.07,       // exit if mid falls this far below entry (thesis breaking)
   rebalanceBand: 0.008, // only trade when target drift exceeds 0.8% of equity
   minOrderUsd: 250,
@@ -107,7 +107,7 @@ export function mppmGamma10(dailyReturns) {
  * positions: Map symbol -> {qty, avgPrice}; prices: Map symbol -> {bid,ask,mid};
  * weights: Map symbol -> target fraction. Returns [{symbol, side, notionalUsd|qty, reason}].
  */
-export function decideOrders({ equity, positions, prices, weights, params = PARAMS }) {
+export function decideOrders({ equity, positions, prices, weights, sold = new Set(), params = PARAMS }) {
   const orders = [];
   const held = new Set([...positions].filter(([, p]) => p.qty > 0).map(([s]) => s));
   for (const symbol of held) {
@@ -123,6 +123,7 @@ export function decideOrders({ equity, positions, prices, weights, params = PARA
     }
   }
   for (const [symbol, weight] of weights) {
+    if (sold.has(symbol) && !positions.has(symbol)) continue; // anti-rebuy: a locked/stopped name stays out
     const px = prices.get(symbol);
     if (!px) continue;
     const pos = positions.get(symbol) ?? { qty: 0 };

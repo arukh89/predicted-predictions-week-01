@@ -40,7 +40,7 @@ test('higher carry gets more weight', () => {
 test('decide: buy to target, lock, stop, band', () => {
   const prices = new Map([
     ['A_NO.POLYMARKET', { bid: 0.949, ask: 0.951, mid: 0.95 }],
-    ['B_NO.POLYMARKET', { bid: 0.998, ask: 0.999, mid: 0.9985 }],
+    ['B_NO.POLYMARKET', { bid: 0.9996, ask: 0.9999, mid: 0.9997 }],
     ['C_NO.POLYMARKET', { bid: 0.84, ask: 0.85, mid: 0.845 }],
   ]);
   const positions = new Map([
@@ -77,4 +77,18 @@ test('bind nonce format and determinism', () => {
   assert.match(n, /^mf1:[a-z2-7]{40}$/);
   assert.equal(n, computeBindNonce('predicted-predictions-week-01', 'acct-1', 'agt_x'));
   assert.notEqual(n, computeBindNonce('predicted-predictions-week-01', 'acct-2', 'agt_x'));
+});
+
+test('anti-rebuy: sold name is not bought back, 0.998 bid does not lock', () => {
+  const prices = new Map([
+    ['A_NO.POLYMARKET', { bid: 0.998, ask: 0.999, mid: 0.9985 }],
+    ['B_NO.POLYMARKET', { bid: 0.949, ask: 0.951, mid: 0.95 }],
+  ]);
+  const orders = decideOrders({
+    equity: 100000, prices,
+    positions: new Map([['A_NO.POLYMARKET', { qty: 1000, avgPrice: 0.99 }]]),
+    weights: new Map([['A_NO.POLYMARKET', 0.01], ['B_NO.POLYMARKET', 0.05]]),
+    sold: new Set(['B_NO.POLYMARKET']),
+  });
+  assert.equal(orders.length, 0);
 });

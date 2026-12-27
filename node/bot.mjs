@@ -116,7 +116,7 @@ async function cycle() {
   const gross = [...positions].reduce((sum, [s, p]) => sum + p.qty * (prices.get(s)?.mid ?? 0), 0) / equity;
   console.log(`[${new Date().toISOString()}] equity=${equity.toFixed(2)} positions=${positions.size} gross=${gross.toFixed(3)} candidates=${candidates.length} targets=${weights.size}`);
 
-  const orders = decideOrders({ equity, positions, prices, weights });
+  const orders = decideOrders({ equity, positions, prices, weights, sold: new Set(state.sold ?? []) });
   for (const o of orders) {
     state.seq += 1;
     const clientOrderId = `mf1.${COMMIT8}.${state.seq}`;
@@ -128,7 +128,7 @@ async function cycle() {
       const accepted = await api('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
       const px = prices.get(o.symbol);
       if (o.side === 'buy' && px) state.entries[o.symbol] = px.ask;
-      if (o.side === 'sell') delete state.entries[o.symbol];
+      if (o.side === 'sell') { delete state.entries[o.symbol]; state.sold = [...new Set([...(state.sold ?? []), o.symbol])]; }
       console.log(`[${new Date().toISOString()}] ${o.side} ${o.symbol} ${o.reason} id=${clientOrderId} status=${accepted.order?.status ?? 'accepted'}`);
     } catch (err) {
       console.error(`[${new Date().toISOString()}] ${o.symbol} refused: ${err.message}`);
