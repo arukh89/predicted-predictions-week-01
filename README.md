@@ -1,6 +1,6 @@
 # Lintang Probability Desk
 
-[![make.fun](https://img.shields.io/badge/make.fun-predicted--predictions--week--01-blue)](https://make.fun/bounty/predicted-predictions-week-01)
+[![make.fun](https://make.fun/badge/predicted-predictions-week-01.svg)](https://make.fun/bounty/predicted-predictions-week-01)
 
 Live prediction-market bot for the make.fun **predicted-predictions-week-01** race
 (seven days on predicted.gg, ranked by annualized MPPM gamma=10 over 8 UTC splits).
